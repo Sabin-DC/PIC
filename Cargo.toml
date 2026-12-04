@@ -5,6 +5,10 @@ edition = "2021"
 description = "A fast native GTK photo gallery"
 license = "MIT"
 
+[[example]]
+name = "install-local"
+path = "scripts/install-local.rs"
+
 [dependencies]
 anyhow = "1"
 blake3 = "1"

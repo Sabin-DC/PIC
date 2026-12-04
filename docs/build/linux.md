@@ -12,6 +12,27 @@ compatible systems.
 
 Run the build commands below from the repository root.
 
+## Build and run from your terminal
+
+To build a development executable and install or update a `pic-rs` launcher:
+
+```sh
+cargo install-local
+pic-rs
+```
+
+This builds into the checkout's `target/` directory and replaces
+`~/.local/bin/pic-rs` only after a successful build. Keep `~/.local/bin` on
+your `PATH`. The launcher uses this checkout and its themes and images, so
+keep the checkout in place. Run `cargo install-local` again after source
+changes to rebuild and update the launcher. No administrator access is needed.
+
+The command also updates **PIC (Local Build)** in the application menu and
+copies its shortcut to your configured Desktop folder when that folder exists.
+It installs PIC's icon under `${XDG_DATA_HOME:-~/.local/share}/icons/` and keeps
+its desktop entry separate from Flatpak and AppImage installations. Your desktop
+may require **Allow Launching** the first time you use the desktop shortcut.
+
 ## Build prerequisites
 
 Use `scripts/PIC-build-linux-one-script.sh` for new builds. It checks the selected
