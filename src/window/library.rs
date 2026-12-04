@@ -76,7 +76,7 @@ fn refresh_grid(
     gallery: &Rc<grid::Gallery>,
 ) {
     let prepare_started = std::time::Instant::now();
-    let folder_target = if search.is_empty() {
+    let folder_target = if search.is_empty() && !db::folder_only_enabled(&connection.borrow()) {
         if let sidebar::SidebarFilter::Folder(folder_id) = filter {
             db::folders(&connection.borrow())
                 .ok()
@@ -573,7 +573,15 @@ fn browse_scope(
     filter: sidebar::SidebarFilter,
     search: &str,
 ) -> db::BrowseScope {
-    db::BrowseScope::load(connection, browse_destination(filter, search), search)
+    let destination = match filter {
+        sidebar::SidebarFilter::Folder(id)
+            if search.is_empty() && db::folder_only_enabled(connection) =>
+        {
+            db::Destination::FolderOnly(id)
+        }
+        _ => browse_destination(filter, search),
+    };
+    db::BrowseScope::load(connection, destination, search)
 }
 
 /// The Albums home's scope: album counts narrowed by the metadata filters
@@ -605,7 +613,7 @@ fn show_photo_list_now(gallery: &grid::Gallery, list: PhotoList) -> Vec<db::Phot
 /// view (a new photo may not match them). Otherwise the scan's final grid
 /// refresh shows the ones that do.
 fn scan_may_append_new_photos(scope: &db::BrowseScope) -> bool {
-    !scope.is_narrowed()
+    !scope.is_narrowed() && !matches!(scope.destination, db::Destination::FolderOnly(_))
 }
 
 fn retain_enabled_formats(connection: &Connection, photos: &mut Vec<db::Photo>) {

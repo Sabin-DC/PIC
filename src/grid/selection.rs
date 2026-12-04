@@ -298,6 +298,25 @@ impl Gallery {
             .unwrap_or_else(|| self.last_scroll_y.get())
     }
 
+    /// Start a newly selected collection at its first photo. Reset the
+    /// inactive gallery roots too, so switching layouts cannot restore an
+    /// offset from the collection that was just left.
+    pub fn scroll_to_top(&self) {
+        self.last_scroll_y.set(0.0);
+        self.sectioned_folder.cancel_scroll_animation();
+        let sectioned_scroll = self.sectioned_folder.scroll.borrow().as_ref().cloned();
+        if let Some(scroll) = sectioned_scroll {
+            let adjustment = scroll.vadjustment();
+            adjustment.set_value(adjustment.lower());
+        }
+        for adjustment in [self.root.vadjustment(), self.folder_root.vadjustment()]
+            .into_iter()
+            .flatten()
+        {
+            adjustment.set_value(adjustment.lower());
+        }
+    }
+
     /// Return the realized photo nearest the visual centre of the active
     /// viewport. Session restore uses this as its focus anchor: the scrollbar
     /// value restores the exact view, while this id restores keyboard focus to

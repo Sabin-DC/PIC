@@ -255,6 +255,7 @@ impl Inner {
 /// The worker's part: the next collection with photos and its list.
 fn plan(request: Request) -> Option<Outcome> {
     let connection = db::open_existing(&request.database).ok()?;
+    let folder_only = db::folder_only_enabled(&connection);
     // Prime folder availability before photo objects are built (as the grid
     // refresh does).
     let folders = db::folders(&connection).unwrap_or_default();
@@ -302,6 +303,7 @@ fn plan(request: Request) -> Option<Outcome> {
         (photos, Some(list))
     };
     let current = match &request.viewer_stream {
+        _ if folder_only => request.current,
         Some((_, Some(folder))) => rows
             .row_of(*folder)
             .map(SidebarFilter::Folder)
@@ -311,6 +313,9 @@ fn plan(request: Request) -> Option<Outcome> {
     let target =
         collection_navigation::next_stop(&request.sidebar, current, request.forward, |page| {
             match page {
+                SidebarFilter::Folder(_) if folder_only => {
+                    photo_list_has_photos(&connection, &page_request(page))
+                }
                 SidebarFilter::Folder(row) => stream
                     .get_or_insert_with(load_stream)
                     .0
@@ -319,7 +324,7 @@ fn plan(request: Request) -> Option<Outcome> {
                 page => photo_list_has_photos(&connection, &page_request(page)),
             }
         })?;
-    if let SidebarFilter::Folder(row) = target.page {
+    if let (SidebarFilter::Folder(row), false) = (target.page, folder_only) {
         let (photos, list) = stream?;
         let rows_in_order = photos.iter().map(|(_, row)| *row).collect::<Vec<_>>();
         let index = landing(&rows_in_order, row, target.land)?;
@@ -367,6 +372,49 @@ mod tests {
         navigation: CollectionNavigation,
         _front: Rc<FrontSurface>,
         _stack: gtk::Stack,
+    }
+
+    #[test]
+    fn folder_only_collection_navigation_loads_each_folder_separately() {
+        let directory = std::env::temp_dir().join(format!(
+            "pic-folder-only-navigation-{}",
+            std::process::id()
+        ));
+        let database = directory.join("library.db");
+        let connection = db::open(&database).unwrap();
+        connection
+            .execute_batch(
+                "INSERT INTO folders(id,path,name,parent_id) VALUES
+                (1,'/one','one',NULL),(2,'/two','two',NULL),
+                (3,'/two/sub','sub',2),(4,'/empty','empty',NULL);
+             INSERT INTO photos(id,path,folder_id) VALUES
+                (1,'/one/a.jpg',1),(2,'/two/b.jpg',2),(3,'/two/sub/c.jpg',3);",
+            )
+            .unwrap();
+        db::set_setting(&connection, db::FOLDER_ONLY_SETTING_KEY, "true").unwrap();
+        let outcome = super::plan(super::Request {
+            database: database.clone(),
+            sidebar: vec![Folder(1), Folder(2), Folder(4), All],
+            current: Folder(1),
+            forward: true,
+            sort: PhotoSort {
+                field: SortField::Name,
+                direction: SortDirection::Ascending,
+            },
+            // A cached viewer list from folder one must not make folder two
+            // look empty or carry folder one's photos into it.
+            viewer_stream: Some((vec![(1, 1)], Some(1))),
+        })
+        .unwrap();
+        assert_eq!(outcome.target.page, Folder(2));
+        assert_eq!(outcome.land_id, 2);
+        let list = outcome.list.unwrap();
+        assert_eq!(
+            list.photos.iter().map(|photo| photo.id).collect::<Vec<_>>(),
+            [2]
+        );
+        drop(connection);
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     /// A library on disk (the worker opens its own connection) with the

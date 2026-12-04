@@ -783,8 +783,9 @@ fn folder_destination_plan(
 fn can_reuse_folder_stream_for_destination(
     has_folder_target: bool,
     folder_cache_available: bool,
+    folder_only: bool,
 ) -> bool {
-    has_folder_target && folder_cache_available
+    has_folder_target && folder_cache_available && !folder_only
 }
 
 #[cfg(test)]
@@ -848,9 +849,10 @@ mod open_in_folder_retry_tests {
 
     #[test]
     fn folder_destination_reuses_cached_full_stream_even_when_search_was_active() {
-        assert!(can_reuse_folder_stream_for_destination(true, true));
-        assert!(!can_reuse_folder_stream_for_destination(true, false));
-        assert!(!can_reuse_folder_stream_for_destination(false, true));
+        assert!(can_reuse_folder_stream_for_destination(true, true, false));
+        assert!(!can_reuse_folder_stream_for_destination(true, false, false));
+        assert!(!can_reuse_folder_stream_for_destination(false, true, false));
+        assert!(!can_reuse_folder_stream_for_destination(true, true, true));
     }
 
     #[test]

@@ -12,6 +12,15 @@ pub const LIBRARY_AVAILABLE_SETTING_KEY: &str = "library-stats-available";
 pub const LIBRARY_UNAVAILABLE_SETTING_KEY: &str = "library-stats-unavailable";
 pub const LIBRARY_STATS_UPDATED_SETTING_KEY: &str = "library-stats-updated";
 pub const FOLDER_WATCHING_ENABLED_SETTING_KEY: &str = "folder-watching-enabled";
+pub const FOLDER_ONLY_SETTING_KEY: &str = "show-selected-folder-only";
+
+pub fn folder_only_enabled(connection: &Connection) -> bool {
+    setting(connection, FOLDER_ONLY_SETTING_KEY)
+        .ok()
+        .flatten()
+        .as_deref()
+        == Some("true")
+}
 
 pub fn high_quality_thumbnails_enabled(connection: &Connection) -> bool {
     setting(connection, THUMBNAIL_HIGH_QUALITY_SETTING_KEY)

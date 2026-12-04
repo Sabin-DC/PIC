@@ -123,6 +123,8 @@ pub enum Destination {
     AllPhotos,
     /// One folder and its subfolders.
     Folder(i64),
+    /// Only photos directly inside one folder.
+    FolderOnly(i64),
     Favorites,
     /// A manual or Smart Album (through [`album_membership`]).
     Album(i64),
@@ -241,6 +243,10 @@ impl BrowseScope {
             | Destination::Albums
             | Destination::Ratings
             | Destination::Rating(_) => "1".to_owned(),
+            Destination::FolderOnly(folder_id) => {
+                params.push(folder_id.into());
+                format!("p.folder_id = ?{}", params.len())
+            }
             Destination::Folder(folder_id) => {
                 params.push(folder_id.into());
                 format!(
@@ -421,6 +427,9 @@ mod tests {
             (scope(AllPhotos, Corrupt), vec![1, 2, 3, 4]),
             (scope(Folder(1), All), vec![1, 2]),
             (scope(Folder(2), All), vec![2]),
+            (scope(FolderOnly(1), All), vec![1]),
+            (scope(FolderOnly(2), All), vec![2]),
+            (scope(FolderOnly(1), Three), vec![]),
             (scope(Favorites, All), vec![2]),
             (scope(Album(1), All), vec![1, 2]),
             (scope(Album(1), Unrated), vec![1]),

@@ -639,7 +639,12 @@ impl ScanView {
         }
 
         let in_folder = matches!(facts.filter(), SidebarFilter::Folder(_));
-        let refresh_grid = is_refresh(kind) && (!in_folder || facts.scope().is_narrowed());
+        let refresh_grid = is_refresh(kind)
+            && (!in_folder || {
+                let scope = facts.scope();
+                scope.is_narrowed()
+                    || matches!(scope.destination, db::Destination::FolderOnly(_))
+            });
         // Progressive appends land at the end of the Folder stream, so new
         // photos would form a second, misplaced section for their folder.
         // Rebuild the stream in place once the refresh added photos,
@@ -1815,6 +1820,19 @@ mod tests {
                 SidebarFilter::Folder(1),
                 narrowed,
                 4,
+                true,
+                false,
+                false,
+            ),
+            (
+                "refresh, selected folder only",
+                ScanJobKind::Refresh,
+                SidebarFilter::Folder(1),
+                BrowseScope {
+                    destination: Destination::FolderOnly(1),
+                    ..BrowseScope::default()
+                },
+                0,
                 true,
                 false,
                 false,

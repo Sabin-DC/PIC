@@ -297,7 +297,11 @@ impl SettingsWindow {
         );
 
         stack.add_titled(
-            &folders_page(connection.clone(), folder_watch_changed),
+            &folders_page(
+                connection.clone(),
+                folder_watch_changed,
+                formats_changed.clone(),
+            ),
             Some("folders"),
             "Folders",
         );
@@ -543,6 +547,7 @@ fn sidebar_page(
 fn folders_page(
     connection: Rc<RefCell<Connection>>,
     folder_watch_changed: Rc<dyn Fn()>,
+    browse_changed: Rc<dyn Fn()>,
 ) -> gtk::ScrolledWindow {
     let content = page_content(
         "Folders",
@@ -550,6 +555,29 @@ fn folders_page(
     );
 
     let options = settings_list();
+    let folder_only = gtk::Switch::new();
+    folder_only.set_valign(gtk::Align::Center);
+    folder_only.set_active(crate::db::folder_only_enabled(&connection.borrow()));
+    {
+        let connection = connection.clone();
+        folder_only.connect_active_notify(move |toggle| {
+            if let Err(error) = crate::db::set_setting(
+                &connection.borrow(),
+                crate::db::FOLDER_ONLY_SETTING_KEY,
+                if toggle.is_active() { "true" } else { "false" },
+            ) {
+                eprintln!("Could not save folder browsing setting: {error}");
+                return;
+            }
+            browse_changed();
+        });
+    }
+    append_row(
+        &options,
+        "Show only the selected folder",
+        Some("Show photos directly inside the selected folder, without subfolders. Turn off to browse all folders in one continuous stream."),
+        Some(folder_only.upcast_ref()),
+    );
     let automatic = gtk::Switch::new();
     automatic.set_valign(gtk::Align::Center);
     automatic.set_active(crate::db::folder_watching_enabled(&connection.borrow()));

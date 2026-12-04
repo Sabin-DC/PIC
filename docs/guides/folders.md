@@ -14,6 +14,8 @@ Click **+** beside **Folders** to choose a local or mounted folder. Indexing rep
 
 Expand the sidebar tree to reach subfolders. Selecting a folder navigates to its section in the photo stream. Folder headings help keep the location clear, and the virtualised layout keeps only the required tiles active rather than building the whole library's widgets.
 
+To show only photos directly inside the selected folder, enable **Settings → Folders → Show only the selected folder**. Subfolders and other folders are excluded. Turn the option off to return to the continuous photo stream. Searches continue to cover the whole library.
+
 Use the shared zoom slider or Ctrl + wheel to change photo size. The regular grid and Photo Wall are both available. Arrow keys move through the photos; Ctrl+A selects the active folder's scope. **Open in Folder** from a photo's context menu returns to its location.
 
 ## Watch, refresh or remove

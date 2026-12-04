@@ -103,7 +103,9 @@ pub(super) fn photo_list(connection: &Connection, request: &PhotoListRequest) ->
     } else if request.filter != SidebarFilter::History || !request.search_is_empty() {
         sort_photos(&mut photos, request.sort);
     }
-    let pair_folders = if stream {
+    let pair_folders = if stream
+        || matches!(request.scope.destination, db::Destination::FolderOnly(_))
+    {
         db::raw_jpeg_pair_folder_ids(connection).unwrap_or_default()
     } else {
         HashSet::new()
@@ -257,6 +259,27 @@ mod tests {
         // A search is library-wide and sorted, History included.
         let search = PhotoListRequest::for_view(&c, SidebarFilter::History, "sub", BY_NAME);
         assert_eq!(ids(&c, &search), [4, 5]);
+    }
+
+    #[test]
+    fn selected_folder_only_excludes_subfolders_and_other_folders() {
+        let c = library();
+        db::set_setting(&c, db::FOLDER_ONLY_SETTING_KEY, "true").unwrap();
+        assert_eq!(ids(&c, &view(&c, SidebarFilter::Folder(1))), [2, 1, 3]);
+        assert_eq!(ids(&c, &view(&c, SidebarFilter::Folder(2))), [4, 5]);
+        assert!(ids(&c, &view(&c, SidebarFilter::Folder(999))).is_empty());
+        assert_eq!(ids(&c, &view(&c, SidebarFilter::All)), [2, 1, 3, 4, 5]);
+        db::set_setting(&c, RATING_FILTER_SETTING_KEY, "5").unwrap();
+        assert_eq!(ids(&c, &view(&c, SidebarFilter::Folder(1))), [2, 1]);
+        assert!(ids(&c, &view(&c, SidebarFilter::Folder(2))).is_empty());
+        db::set_setting(&c, RATING_FILTER_SETTING_KEY, "all").unwrap();
+        let search = PhotoListRequest::for_view(&c, SidebarFilter::Folder(1), "sub", BY_NAME);
+        assert_eq!(ids(&c, &search), [4, 5], "search remains library-wide");
+        db::set_setting(&c, db::FOLDER_ONLY_SETTING_KEY, "false").unwrap();
+        assert_eq!(
+            ids(&c, &view(&c, SidebarFilter::Folder(2))),
+            [2, 1, 3, 4, 5]
+        );
     }
 
     #[test]

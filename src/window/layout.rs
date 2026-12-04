@@ -119,11 +119,13 @@
             }
             // A selected row may precede a sidebar cache update. Resolve it
             // from the database before deciding whether this is a miss.
+            let folder_only = db::folder_only_enabled(&connection.borrow());
             let folder_target = folder_navigation_target(
                 new_filter,
                 &folder_cache.borrow(),
                 &connection.borrow(),
-            );
+            )
+            .filter(|_| !folder_only);
             // Once the continuous Folder stream is loaded, clicking another
             // folder should be a scroll operation, not another database query
             // and model rebuild. An active global search is the exception: its
@@ -131,6 +133,7 @@
             let reuse_folder_stream = can_reuse_folder_stream_for_destination(
                 folder_target.is_some(),
                 gallery.can_restore_folder_cache(),
+                folder_only,
             );
             crate::nav_transition_trace!(
                 "stage=navigation_plan id={nav_request} destination={new_filter:?} folder_target={:?} reuse_folder_stream={reuse_folder_stream} stream_building={}",
@@ -151,7 +154,12 @@
                 crate::nav_transition_trace!(
                     "stage=crossfade_route id={nav_request} folder={wait_for_folder} model={wait_for_model} reuse_folder_stream={reuse_folder_stream}",
                 );
-                nav_fade_begin(wait_for_folder, wait_for_model, false, exact_photo_target);
+                nav_fade_begin(
+                    wait_for_folder && !folder_only,
+                    wait_for_model,
+                    false,
+                    exact_photo_target,
+                );
             } else {
                 // Opening an exact photo, returning to the same destination,
                 // or navigating while the viewer is open supersedes any
@@ -195,6 +203,12 @@
             // destination_click clears the search entry above, so History
             // grouping can safely re-enable here.
             apply_gallery_grouping(&gallery, new_filter, sort.get(), group_mode.get(), true);
+            let reset_folder_scroll = folder_only
+                && matches!(new_filter, sidebar::SidebarFilter::Folder(_))
+                && !exact_photo_target;
+            if reset_folder_scroll {
+                gallery.scroll_to_top();
+            }
             let navigation_result = match folder_destination_plan(exact_photo_target, reuse_folder_stream) {
                 FolderDestinationPlan::ReuseWithoutFolderScroll => {
                     // Open in Folder will select/scroll the exact photo below.
@@ -280,6 +294,31 @@
                     }
                 }
             };
+            if reset_folder_scroll {
+                if let Some(generation) = navigation_result {
+                    let gallery = gallery.clone();
+                    let attempts = Cell::new(0_u16);
+                    glib::timeout_add_local(Duration::from_millis(25), move || {
+                        let applied = APPLIED_REFRESH_GENERATION.load(std::sync::atomic::Ordering::Relaxed);
+                        let pending = PENDING_REFRESH_GENERATION.load(std::sync::atomic::Ordering::Relaxed);
+                        if REFRESH_GENERATION.load(std::sync::atomic::Ordering::Relaxed) != generation
+                            || (pending == 0 && applied != generation)
+                        {
+                            return glib::ControlFlow::Break;
+                        }
+                        if applied == generation && !gallery.stream_building() {
+                            gallery.scroll_to_top();
+                            return glib::ControlFlow::Break;
+                        }
+                        attempts.set(attempts.get() + 1);
+                        if attempts.get() >= 1200 {
+                            glib::ControlFlow::Break
+                        } else {
+                            glib::ControlFlow::Continue
+                        }
+                    });
+                }
+            }
             if new_filter == sidebar::SidebarFilter::All {
                 if let Some((bucket, photo_id)) = browser_resume.borrow_mut().take() {
                     let expected = REFRESH_GENERATION.load(std::sync::atomic::Ordering::Relaxed);
